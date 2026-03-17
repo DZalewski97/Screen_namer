@@ -1,0 +1,216 @@
+import os
+import tkinter as tk
+from tkinter import filedialog, messagebox
+from PIL import Image, ImageTk
+
+class ImageManagerApp:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Image Manager")
+        self.root.state('zoomed')  # Zmaksymalizuj okno
+
+        # Aktualny katalog
+        self.current_directory = os.getcwd()
+
+        # Konfiguracja układu
+        self.root.grid_rowconfigure(0, weight=1)
+        self.root.grid_rowconfigure(7, weight=0)
+        self.root.grid_rowconfigure(8, weight=0)
+        self.root.grid_columnconfigure(0, weight=0)
+        self.root.grid_columnconfigure(1, weight=1)
+        self.root.grid_columnconfigure(2, weight=1)
+        self.root.grid_columnconfigure(3, weight=1)
+
+        # Stała szerokość listy plików (0,4% szerokości okna)
+        listbox_width = int(self.root.winfo_screenwidth() * 0.04)
+
+        # Ramka na listę plików
+        self.file_list_frame = tk.Frame(self.root, borderwidth=2, relief='solid')
+        self.file_list_frame.grid(row=0, column=0, rowspan=10, sticky='nsw', padx=5, pady=5)
+
+        # Lista plików
+        self.file_list = tk.Listbox(self.file_list_frame, width=listbox_width, selectmode=tk.SINGLE)
+        self.file_list.pack(fill=tk.BOTH, expand=True)
+        self.file_list.bind('<<ListboxSelect>>', self.show_image)
+
+        # Ramka na obraz
+        self.image_frame = tk.Frame(self.root, borderwidth=2, relief='solid')
+        self.image_frame.grid(row=0, column=1, columnspan=3, rowspan=2, sticky='nsew', padx=5, pady=5)
+        self.image_frame.grid_rowconfigure(0, weight=1)
+        self.image_frame.grid_columnconfigure(0, weight=1)
+
+        # Panel obrazu
+        self.image_label = tk.Label(self.image_frame, text="Obraz nie został wybrany")
+        self.image_label.grid(row=0, column=0, sticky='nsew')
+
+        # Ramka na pola tekstowe
+        self.text_fields_frame = tk.Frame(self.root)
+        self.text_fields_frame.grid(row=3, column=1, columnspan=3, sticky='ew', padx=5, pady=5)
+        self.text_fields_frame.grid_columnconfigure(1, weight=1)
+        self.text_fields_frame.grid_columnconfigure(2, weight=1)
+        self.text_fields_frame.grid_columnconfigure(3, weight=1)
+
+        # Opisy i pola na nową nazwę
+        self.label_object_name = tk.Label(self.text_fields_frame, text="Nazwa obiektu:")
+        self.label_object_name.grid(row=0, column=1, sticky='w')
+
+        self.object_name_entry = tk.Entry(self.text_fields_frame)
+        self.object_name_entry.grid(row=1, column=1, sticky='ew')
+        self.object_name_entry.insert(0, "1MSB_A")
+
+        self.label_alarm_name = tk.Label(self.text_fields_frame, text="Nazwa alarmu:")
+        self.label_alarm_name.grid(row=0, column=2, sticky='w')
+
+        self.alarm_name_entry = tk.Entry(self.text_fields_frame)
+        self.alarm_name_entry.grid(row=1, column=2, sticky='ew')
+        self.alarm_name_entry.insert(0, "CommunicationAlarm")
+
+        self.label_image_number = tk.Label(self.text_fields_frame, text="Numer zdjęcia:")
+        self.label_image_number.grid(row=0, column=3, sticky='w')
+
+        self.image_number_entry = tk.Entry(self.text_fields_frame)
+        self.image_number_entry.grid(row=1, column=3, sticky='ew')
+        self.image_number_entry.insert(0, "01")
+
+        self.label_date = tk.Label(self.text_fields_frame, text="Data:")
+        self.label_date.grid(row=2, column=1, sticky='w')
+
+        self.date_entry = tk.Entry(self.text_fields_frame)
+        self.date_entry.grid(row=3, column=1, sticky='ew')
+        self.date_entry.insert(0, "240912")
+
+        self.label_initials = tk.Label(self.text_fields_frame, text="Inicjały:")
+        self.label_initials.grid(row=2, column=2, sticky='w')
+
+        self.initials_entry = tk.Entry(self.text_fields_frame)
+        self.initials_entry.grid(row=3, column=2, sticky='ew')
+        self.initials_entry.insert(0, "LL")
+
+        # Ramka na przyciski
+        self.button_frame = tk.Frame(self.root, borderwidth=2, relief='solid')
+        self.button_frame.grid(row=7, column=1, columnspan=3, sticky='ew', padx=5, pady=5)
+
+        # Przyciski operacji (dopasowane do długości tekstu)
+        self.choose_dir_button = tk.Button(self.button_frame, text="Wybierz katalog", command=self.choose_directory)
+        self.delete_file_button = tk.Button(self.button_frame, text="Usuń plik", command=self.delete_file)
+        self.rename_file_button = tk.Button(self.button_frame, text="Zmień nazwę", command=self.rename_file)
+        self.copy_file_button = tk.Button(self.button_frame, text="Utwórz kopię", command=self.copy_file)
+
+        self.choose_dir_button.grid(row=0, column=0, sticky='ew', padx=5, pady=5)
+        self.delete_file_button.grid(row=0, column=1, sticky='ew', padx=5, pady=5)
+        self.rename_file_button.grid(row=0, column=2, sticky='ew', padx=5, pady=5)
+        self.copy_file_button.grid(row=1, column=0, columnspan=3, sticky='ew', padx=5, pady=5)
+
+        # Ustawienie kolumn na odpowiednią szerokość
+        self.root.columnconfigure(1, weight=1)
+        self.root.columnconfigure(2, weight=1)
+        self.root.columnconfigure(3, weight=1)
+
+        # Przechowuje aktualny obraz
+        self.image = None
+        self.display_image = None
+        self.image_path = None
+        self.image_scale = 1.0
+        self.load_image_list()
+
+    def load_image_list(self):
+        """Wczytaj listę plików graficznych w bieżącym katalogu."""
+        self.file_list.delete(0, tk.END)
+        for file in os.listdir(self.current_directory):
+            if file.endswith(('.png', '.jpg', '.jpeg', '.bmp', '.gif')):
+                self.file_list.insert(tk.END, file)
+
+    def show_image(self, event):
+        """Pokaż wybrany obraz obok listy."""
+        selected_file = self.file_list.get(self.file_list.curselection())
+        self.image_path = os.path.join(self.current_directory, selected_file)
+        self.image = Image.open(self.image_path)
+        self.display_image = self.image.copy()
+        self.image_scale = 1.0
+        self.update_image_display()
+
+    def update_image_display(self):
+        """Zaktualizuj wyświetlany obraz."""
+        if self.display_image:
+            frame_width = self.image_frame.winfo_width()
+            frame_height = self.image_frame.winfo_height()
+
+            img_width, img_height = self.display_image.size
+            scale_factor = min(frame_width / img_width, frame_height / img_height)
+
+            resized_image = self.display_image.resize(
+                (int(img_width * scale_factor), int(img_height * scale_factor))
+            )
+
+            img = ImageTk.PhotoImage(resized_image)
+            self.image_label.config(image=img)
+            self.image_label.image = img
+
+    def choose_directory(self):
+        """Pozwól użytkownikowi wybrać katalog."""
+        new_dir = filedialog.askdirectory()
+        if new_dir:
+            self.current_directory = new_dir
+            self.load_image_list()
+
+    def delete_file(self):
+        """Usuń wybrany plik w bieżącym katalogu."""
+        if self.image_path:
+            os.remove(self.image_path)
+            self.load_image_list()
+            self.image_label.config(image='', text="Obraz nie został wybrany")
+
+    def rename_file(self):
+        """Zmień nazwę wybranego pliku w bieżącym katalogu."""
+        if self.image_path:
+            new_name = self.construct_new_filename()
+            new_path = os.path.join(self.current_directory, new_name)
+
+            # Sprawdź, czy plik o tej nazwie już istnieje
+            new_path = self.check_existing_filename(new_path)
+
+            os.rename(self.image_path, new_path)
+            self.load_image_list()
+
+    def copy_file(self):
+        """Utwórz kopię wybranego pliku w bieżącym katalogu."""
+        if self.image_path:
+            new_name = self.construct_new_filename()
+            copy_path = os.path.join(self.current_directory, new_name)
+
+            # Jeśli plik już istnieje, zwiększ numer
+            copy_path = self.check_existing_filename(copy_path)
+
+            with open(self.image_path, 'rb') as src, open(copy_path, 'wb') as dst:
+                dst.write(src.read())
+            self.load_image_list()
+
+    def check_existing_filename(self, file_path):
+        """Sprawdź, czy plik o tej nazwie już istnieje. Jeśli tak, zwiększ numer."""
+        base_name, extension = os.path.splitext(file_path)
+        counter = 1
+        while os.path.exists(file_path):
+            new_number = f"{int(self.image_number_entry.get()) + counter:02d}"
+            base_name_parts = base_name.split('-')
+            base_name_parts[2] = new_number  # Zmień numer zdjęcia (trzecia część)
+            base_name = '-'.join(base_name_parts)
+            file_path = base_name + extension
+            counter += 1
+        return file_path
+
+    def construct_new_filename(self):
+        """Konstrukcja nowej nazwy pliku z 5 pól."""
+        object_name = self.object_name_entry.get()
+        alarm_name = self.alarm_name_entry.get()
+        image_number = self.image_number_entry.get()
+        date = self.date_entry.get()
+        initials = self.initials_entry.get()
+
+        new_name = f"{object_name}-{alarm_name}-{image_number}-{date}-{initials}.png"
+        return new_name
+
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = ImageManagerApp(root)
+    root.mainloop()
